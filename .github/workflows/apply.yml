@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+# One merge at a time, from its plan to its apply: a plan is only good until somebody else applies.
+concurrency:
+  group: production
+
 env:
   TF_IN_AUTOMATION: 1
   PLANS: s3://blog-infra-state-2748/production/plans
@@ -44,7 +48,7 @@ jobs:
         id: plan
         run: |
           code=0
-          tofu plan -input=false -no-color -detailed-exitcode -out="$RUNNER_TEMP/change.tfplan" || code=$?
+          tofu plan -input=false -no-color -lock-timeout=5m -detailed-exitcode -out="$RUNNER_TEMP/change.tfplan" || code=$?
           case $code in
             0) echo 'changes=false' ;;
             2) echo 'changes=true' ;;
@@ -95,4 +99,4 @@ jobs:
           aws s3 cp --no-progress "$PLANS/$FILE" "$RUNNER_TEMP/change.tfplan"
           echo "$SHA256  $RUNNER_TEMP/change.tfplan" | sha256sum --check
       - name: Apply that plan, and no other
-        run: tofu apply -input=false -no-color "$RUNNER_TEMP/change.tfplan"
+        run: tofu apply -input=false -no-color -lock-timeout=5m "$RUNNER_TEMP/change.tfplan"
