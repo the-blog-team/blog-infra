@@ -100,3 +100,22 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/change.tfplan" | sha256sum --check
       - name: Apply that plan, and no other
         run: tofu apply -input=false -no-color -lock-timeout=5m "$RUNNER_TEMP/change.tfplan"
+
+  # A merged pull request looks finished. If production did not get the change, this says so there.
+  tell:
+    needs: [plan, apply]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Write it in the pull request of this commit
+        run: |
+          pr=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty')
+          [ -n "$pr" ] || exit 0
+          gh pr comment "$pr" --body "Merged, but **production may not have all of it**: [the apply did not finish]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)."
