@@ -50,7 +50,7 @@ jobs:
           aws-region: us-east-2
       - run: tofu init -input=false
       - name: Plan
-        run: tofu plan -input=false -no-color -out="$RUNNER_TEMP/change.tfplan"
+        run: tofu plan -input=false -no-color -lock-timeout=5m -out="$RUNNER_TEMP/change.tfplan"
       - name: Write it in the pull request
         if: ${{ !cancelled() }}
         env:
