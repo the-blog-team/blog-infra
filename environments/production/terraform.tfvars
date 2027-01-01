@@ -9,4 +9,4 @@ subnets = {
   private-b = { cidr = "10.1.32.0/20", zone = "us-east-2b", public = false }
 }
 
-uploads_recovery_days = 45
+uploads_recovery_days = 60
