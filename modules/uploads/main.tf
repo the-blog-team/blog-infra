@@ -39,3 +39,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
     }
   }
 }
+
+resource "aws_s3_bucket_cors_configuration" "uploads" {
+  count = length(var.read_from) > 0 ? 1 : 0
+
+  bucket = aws_s3_bucket.uploads.id
+
+  cors_rule {
+    allowed_methods = ["GET"]
+    allowed_origins = var.read_from
+  }
+}
