@@ -1,0 +1,98 @@
+name: Apply
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: 1
+  PLANS: s3://blog-infra-state-2748/production/plans
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: environments/production
+    env:
+      ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      file: ${{ steps.keep.outputs.file }}
+      sha256: ${{ steps.keep.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tofu
+      - name: Keep the account out of the log
+        run: echo "::add-mask::$ACCOUNT"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/blog-infra-gh-plan
+          role-duration-seconds: 900
+          aws-region: us-east-2
+      - run: tofu init -input=false
+      - name: Plan again, now with what main says
+        id: plan
+        run: |
+          code=0
+          tofu plan -input=false -no-color -detailed-exitcode -out="$RUNNER_TEMP/change.tfplan" || code=$?
+          case $code in
+            0) echo 'changes=false' ;;
+            2) echo 'changes=true' ;;
+            *) exit $code ;;
+          esac >> "$GITHUB_OUTPUT"
+      - name: Show it to whoever approves
+        run: ../../.github/report.sh "$RUNNER_TEMP/change.tfplan" 'What production would get' >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the plan beside the state
+        id: keep
+        if: steps.plan.outputs.changes == 'true'
+        run: |
+          file="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tfplan"
+          aws s3 cp --no-progress "$RUNNER_TEMP/change.tfplan" "$PLANS/$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/change.tfplan" | cut -d ' ' -f 1)" | tee -a "$GITHUB_OUTPUT"
+
+  apply:
+    needs: plan
+    if: needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: environments/production
+    env:
+      ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+      FILE: ${{ needs.plan.outputs.file }}
+      SHA256: ${{ needs.plan.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tofu
+      - name: Keep the account out of the log
+        run: echo "::add-mask::$ACCOUNT"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/blog-infra-gh-apply
+          role-duration-seconds: 1800
+          aws-region: us-east-2
+      - run: tofu init -input=false
+      - name: Bring the plan that was approved
+        run: |
+          aws s3 cp --no-progress "$PLANS/$FILE" "$RUNNER_TEMP/change.tfplan"
+          echo "$SHA256  $RUNNER_TEMP/change.tfplan" | sha256sum --check
+      - name: Apply that plan, and no other
+        run: tofu apply -input=false -no-color "$RUNNER_TEMP/change.tfplan"

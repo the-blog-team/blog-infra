@@ -1,0 +1,64 @@
+name: Plan
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  # For everybody, strangers too: it needs no credentials.
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tofu
+      - run: tofu fmt -check -diff -recursive
+      - run: tofu init -backend=false -input=false
+        working-directory: environments/production
+      - run: tofu validate
+        working-directory: environments/production
+
+  # Only for branches of this repository: a plan runs the code of the change, with a role that reads production.
+  plan:
+    needs: checks
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: environments/production
+    env:
+      ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_IN_AUTOMATION: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tofu
+      - name: Keep the account out of the log
+        run: echo "::add-mask::$ACCOUNT"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/blog-infra-gh-plan
+          role-duration-seconds: 900
+          aws-region: us-east-2
+      - run: tofu init -input=false
+      - name: Plan
+        run: tofu plan -input=false -no-color -out="$RUNNER_TEMP/change.tfplan"
+      - name: Write it in the pull request
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ../../.github/report.sh "$RUNNER_TEMP/change.tfplan" "Plan for production, commit ${COMMIT:0:7}" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR" --edit-last --create-if-none --body-file "$RUNNER_TEMP/report.md"

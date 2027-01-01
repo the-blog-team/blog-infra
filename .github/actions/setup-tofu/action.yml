@@ -1,0 +1,15 @@
+name: Set up OpenTofu
+description: One version for everybody, checked against its published checksum
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 1.13.14
+        SHA256: 6edc1135bf241ebed97821e0e818fdc0ce4e374e1650af6591002811b3a8b09c
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -fsSLO "https://github.com/opentofu/opentofu/releases/download/v$VERSION/tofu_${VERSION}_linux_amd64.tar.gz"
+        echo "$SHA256  tofu_${VERSION}_linux_amd64.tar.gz" | sha256sum --check
+        mkdir -p tofu && tar -xzf "tofu_${VERSION}_linux_amd64.tar.gz" -C tofu tofu
+        echo "$RUNNER_TEMP/tofu" >> "$GITHUB_PATH"
