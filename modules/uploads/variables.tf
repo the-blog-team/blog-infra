@@ -19,3 +19,9 @@ variable "keep_days" {
   type        = number
   default     = null
 }
+
+variable "read_from" {
+  description = "Web pages that may read the files from the browser"
+  type        = list(string)
+  default     = []
+}
