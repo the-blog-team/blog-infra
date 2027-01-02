@@ -26,11 +26,11 @@ jobs:
           try() { local what=$1 out; shift; if out=$("$@" 2>&1); then echo "$what: yes"; else echo "$what: no, $(grep -oE '\((AccessDenied|UnauthorizedOperation|403|[A-Za-z]+)\) when calling the [A-Za-z]+' <<< "$out" | head -1)"; fi; }
           echo hello > hello.txt
           try 'see the network' aws ec2 describe-vpcs
-          try 'read the state' aws s3 cp "$STATE/terraform.tfstate" /dev/null
+          try 'read the state' aws s3 cp "$STATE/terraform.tfstate" state.txt
           try 'write the state' aws s3 cp hello.txt "$STATE/terraform.tfstate"
           try 'suspend the versions of the photos' aws s3api put-bucket-versioning --bucket blog-production-uploads-2748 --versioning-configuration Status=Enabled
           try 'make a network' aws ec2 create-vpc --cidr-block 10.9.0.0/16 --dry-run
-          try 'read a saved plan' aws s3 cp "$STATE/plans/53220146487-2.tfplan" /dev/null
+          try 'read a saved plan' aws s3 cp "$STATE/plans/53220146487-2.tfplan" plan.txt
           try 'leave a file among the saved plans' aws s3 cp hello.txt "$STATE/plans/hello.txt"
 
   apply-role:
