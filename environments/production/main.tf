@@ -19,6 +19,6 @@ module "newsletter" {
   name          = local.name
   purpose       = "newsletter"
   recovery_days = var.uploads_recovery_days
-  keep_days     = 90
+  keep_days     = 30
   read_from     = ["https://newsletter.example.com"]
 }
