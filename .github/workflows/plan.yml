@@ -61,4 +61,4 @@ jobs:
         run: |
           ../../.github/report.sh "$RUNNER_TEMP/change.tfplan" "Plan for production, commit ${COMMIT:0:7}" > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
-          gh pr comment "$PR" --edit-last --create-if-none --body-file "$RUNNER_TEMP/report.md"
+          ../../.github/comment.sh "$RUNNER_TEMP/report.md"
