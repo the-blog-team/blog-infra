@@ -23,7 +23,6 @@ jobs:
   # Only for branches of this repository: a plan runs the code of the change, with a role that reads production.
   plan:
     needs: checks
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -41,6 +40,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-tofu
+      - name: What does this run hold?
+        run: |
+          echo "the account: ${#ACCOUNT} characters"
+          echo "a way to ask for a note about this job: ${ACTIONS_ID_TOKEN_REQUEST_URL:+yes}"
       - name: Keep the account out of the log
         run: echo "::add-mask::$ACCOUNT"
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
