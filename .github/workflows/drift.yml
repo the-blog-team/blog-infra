@@ -1,0 +1,45 @@
+name: Drift
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: environments/production
+    env:
+      ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_IN_AUTOMATION: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tofu
+      - name: Keep the account out of the log
+        run: echo "::add-mask::$ACCOUNT"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/blog-infra-gh-plan
+          role-duration-seconds: 900
+          aws-region: us-east-2
+      - run: tofu init -input=false
+      - name: Is production what main says?
+        run: |
+          code=0
+          tofu plan -input=false -no-color -lock-timeout=5m -detailed-exitcode -out="$RUNNER_TEMP/drift.tfplan" || code=$?
+          echo "exit code: $code"
+          ../../.github/report.sh "$RUNNER_TEMP/drift.tfplan" 'Production against main' >> "$GITHUB_STEP_SUMMARY"
+          case $code in
+            0) echo 'Production is what main says.' ;;
+            2) echo '::error title=Drift::Production is not what main says. The differences are in the summary.' ;;
+            *) echo '::error title=No answer::The plan failed, so nobody knows.' ;;
+          esac
+          exit $code
